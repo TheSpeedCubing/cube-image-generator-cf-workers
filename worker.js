@@ -87,7 +87,11 @@ function project([x, y, z]) {
   const up = y * Math.cos(TILT) - depth * Math.sin(TILT);
   const toward = y * Math.sin(TILT) + depth * Math.cos(TILT);
   const scale = SCALE * CAMERA / (CAMERA - toward);
-  return `${(500 + across * scale).toFixed(1)},${(500 - up * scale).toFixed(1)}`;
+  return [500 + across * scale, 500 - up * scale];
+}
+
+function toPoints(points) {
+  return points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 }
 
 // Each face maps a column and row (0-3, from its top-left corner) to a point on the cube.
@@ -98,22 +102,102 @@ const FACES = {
 };
 
 function quad(face, c, r, size) {
-  return [[c, r], [c + size, r], [c + size, r + size], [c, r + size]].map(p => project(face(...p))).join(" ");
+  return [[c, r], [c + size, r], [c + size, r + size], [c, r + size]].map(p => project(face(...p)));
+}
+
+// Axis (0 x, 1 y, 2 z), direction (1 turns like R, U or F), and the layers that turn.
+// The arrow is drawn on the first layer.
+const MOVES = {
+  R: [0, 1, [1]], L: [0, -1, [-1]], M: [0, -1, [0]], r: [0, 1, [1, 0]], l: [0, -1, [-1, 0]], x: [0, 1, [0, 1, -1]],
+  U: [1, 1, [1]], D: [1, -1, [-1]], E: [1, -1, [0]], u: [1, 1, [1, 0]], d: [1, -1, [-1, 0]], y: [1, 1, [0, 1, -1]],
+  F: [2, 1, [1]], B: [2, -1, [-1]], S: [2, 1, [0]], f: [2, 1, [1, 0]], b: [2, -1, [-1, 0]], z: [2, 1, [0, 1, -1]]
+};
+
+// One move such as R, U', F2, r, Rw, M or x. Returns null if it is not a move.
+function parseMove(value) {
+  const match = /^(?:([RLUDFB])w|([RLUDFBrludfbMESxyz]))(2?)(['\u2019]?)$/.exec(value ?? "");
+  if (!match) return null;
+  const [axis, sign, layers] = MOVES[match[1]?.toLowerCase() ?? match[2]];
+  return { axis, layers, direction: match[4] ? -sign : sign, turns: match[3] ? 2 : 1 };
+}
+
+// Solved colors with yellow on top, blue in front and red on the right: [negative side, positive side] of each axis.
+const SOLVED = [["6", "5"], ["1", "2"], ["4", "3"]];
+const NORMALS = { top: [0, 1, 0], front: [0, 0, 1], right: [1, 0, 0] };
+
+// Color of a sticker after the move is done on a solved cube.
+function movedColor(name, i, move) {
+  let normal = NORMALS[name];
+  const center = FACES[name](i % 3 + 0.5, Math.floor(i / 3) + 0.5);
+  if (move && move.layers.includes(Math.max(-1, Math.min(1, center[move.axis])))) {
+    // Turn the normal back to where the sticker came from.
+    const a = (move.axis + 1) % 3, b = (move.axis + 2) % 3;
+    for (let n = 0; n < move.turns; n++) {
+      const back = [...normal];
+      back[a] = -move.direction * normal[b];
+      back[b] = move.direction * normal[a];
+      normal = back;
+    }
+  }
+  const axis = normal.findIndex(v => v !== 0);
+  return SOLVED[axis][normal[axis] > 0 ? 1 : 0];
+}
+
+const MOVE_ARROW_WIDTH = 26;
+const MOVE_ARROW_HEAD = 88;
+// White outline that keeps the arrow apart from the grid lines.
+const MOVE_ARROW_OUTLINE = 8;
+// How far the arrow goes past the middle of each face it crosses.
+const MOVE_ARROW_REACH = 32 * Math.PI / 180;
+const MOVE_ARROW_STEPS = 80;
+
+// An arrow bending over the edge between the two visible faces the move goes through.
+// Half turns get two heads.
+function drawMoveArrow({ axis, layers, direction, turns }) {
+  const points = [];
+  for (let i = 0; i <= MOVE_ARROW_STEPS; i++) {
+    const angle = -MOVE_ARROW_REACH + (Math.PI / 2 + 2 * MOVE_ARROW_REACH) * i / MOVE_ARROW_STEPS;
+    const u = Math.cos(angle), v = Math.sin(angle);
+    // A rounded square, so the arrow stays close to the faces.
+    const radius = 1.5 / Math.cbrt(Math.abs(u) ** 3 + Math.abs(v) ** 3);
+    const point = [];
+    point[axis] = layers[0];
+    point[(axis + 2) % 3] = u * radius;
+    point[(axis + 1) % 3] = v * radius;
+    points.push(project(point));
+  }
+  if (direction < 0) points.reverse();
+
+  let heads = "";
+  for (let n = 0; n < turns; n++) {
+    const [tipX, tipY] = points.at(-1);
+    while (points.length > 2 && Math.hypot(tipX - points.at(-1)[0], tipY - points.at(-1)[1]) < MOVE_ARROW_HEAD) points.pop();
+    const [baseX, baseY] = points.at(-1);
+    const sideX = (tipY - baseY) / 2, sideY = (baseX - tipX) / 2;
+    heads += `<polygon points="${toPoints([[tipX, tipY], [baseX + sideX, baseY + sideY], [baseX - sideX, baseY - sideY]])}"/>`;
+  }
+  const draw = (color, outline) => `<g fill="${color}" stroke="${color}" stroke-linecap="round" stroke-linejoin="round">`
+    + `<polyline points="${toPoints(points)}" fill="none" stroke-width="${MOVE_ARROW_WIDTH + 2 * outline}"/>`
+    + `<g stroke-width="${2 * outline}">${heads}</g></g>`;
+  return draw("#fff", MOVE_ARROW_OUTLINE) + draw(STROKE, 0);
 }
 
 function draw3D(params) {
+  const move = parseMove(params.get("move"));
+  // Without any colors, show a solved cube after the move.
+  const auto = !Object.keys(FACES).some(name => params.has(name));
   let body = "", stickers = "";
   for (const [name, face] of Object.entries(FACES)) {
-    const codes = params.get(name) ?? "";
-    body += `<polygon points="${quad(face, 0, 0, 3)}"/>`;
+    const codes = auto ? Array.from({ length: 9 }, (_, i) => movedColor(name, i, move)) : params.get(name) ?? "";
+    body += `<polygon points="${toPoints(quad(face, 0, 0, 3))}"/>`;
     for (let i = 0; i < 9; i++) {
       if (codes[i] === "x") continue;
       const fill = COLORS[codes[i]] ?? COLORS[0];
       const points = quad(face, i % 3 + STICKER_INSET, Math.floor(i / 3) + STICKER_INSET, 1 - 2 * STICKER_INSET);
-      stickers += `<polygon points="${points}" fill="${fill}"/>`;
+      stickers += `<polygon points="${toPoints(points)}" fill="${fill}"/>`;
     }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="0 0 1000 1000"><g fill="${STROKE}" stroke="${STROKE}" stroke-width="16" stroke-linejoin="round">${body}</g>${stickers}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="0 0 1000 1000"><g fill="${STROKE}" stroke="${STROKE}" stroke-width="16" stroke-linejoin="round">${body}</g>${stickers}${move ? drawMoveArrow(move) : ""}</svg>`;
 }
 
 function svgResponse(svg) {
@@ -136,7 +220,7 @@ export default {
       return new Response("Method Not Allowed", { status: 405, headers: { "Allow": "GET, HEAD" } });
     }
 
-    if (url.searchParams.has("front") || url.searchParams.has("right")) {
+    if (["front", "right", "move"].some(name => url.searchParams.has(name))) {
       return svgResponse(draw3D(url.searchParams));
     }
 
