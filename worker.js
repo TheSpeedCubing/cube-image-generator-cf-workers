@@ -207,7 +207,7 @@ function draw3D(params) {
 }
 
 // FTO net: all eight faces laid flat around U, which points left.
-const FTO_SIZE = 315;
+const FTO_SIZE = 270;
 const FTO_HEIGHT = Math.sqrt(3) / 2;
 const FTO_LINE = 5;
 const FTO_BORDER = 11;
@@ -221,7 +221,7 @@ const FTO_FACES = {
   f: { solved: 4, corners: [[-FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
   bl: { solved: 6, corners: [[0, -1], [FTO_HEIGHT, -1.5], [FTO_HEIGHT, -0.5]] },
   br: { solved: 9, corners: [[0, 1], [FTO_HEIGHT, 0.5], [FTO_HEIGHT, 1.5]] },
-  d: { solved: 2, corners: [[0, 1], [-FTO_HEIGHT, 0.5], [-FTO_HEIGHT, 1.5]] }
+  d: { solved: 2, corners: [[FTO_HEIGHT, 1.5], [0, 1], [0, 2]] }
 };
 
 // Sticker 0 is at the tip, then 1-3 and 4-8, each from top to bottom.
@@ -248,8 +248,8 @@ function drawFTO(params) {
 
   for (const [name, { solved, corners }] of Object.entries(FTO_FACES)) {
     const codes = auto ? String(solved).repeat(9) : params.get(name) ?? "";
-    // The net is centered on x = FTO_HEIGHT / 2, y = 0.
-    const [tip, upper, lower] = corners.map(([x, y]) => [500 + (x - FTO_HEIGHT / 2) * FTO_SIZE, 500 + y * FTO_SIZE]);
+    // The net is centered on x = FTO_HEIGHT / 2, y = 0.25.
+    const [tip, upper, lower] = corners.map(([x, y]) => [500 + (x - FTO_HEIGHT / 2) * FTO_SIZE, 500 + (y - 0.25) * FTO_SIZE]);
     const place = ([row, m]) => [0, 1].map(axis => tip[axis] + ((upper[axis] - tip[axis]) * (row - m) + (lower[axis] - tip[axis]) * m) / 3);
 
     for (let i = 0; i < 9; i++) {
