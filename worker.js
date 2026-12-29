@@ -9,8 +9,10 @@ const ORIGIN = (3 * CELL - GAP - SPAN) / 2;
 
 const ARROW_WIDTH = 4;
 const ARROW_HEAD = 12;
-// Distance between an arrow's end and the center of its sticker.
-const ARROW_INSET = 6;
+// How far an arrow reaches past the center of its sticker.
+const ARROW_REACH = 10;
+// Gap left before the center when several arrows meet on one sticker.
+const ARROW_GAP = 4;
 
 const COLORS = [
   "#333", "#FFFFFF", "#FFD500", "#0045AD",
@@ -47,11 +49,13 @@ function parseArrows(value) {
 }
 
 function drawArrows(steps) {
+  // A double-headed arrow is stored as two steps but drawn once.
+  const drawn = [...steps].filter(([from, to]) => from < to || !steps.has(to + from));
+  const inset = stop => drawn.filter(step => step.includes(stop)).length > 1 ? ARROW_GAP : -ARROW_REACH;
+
   let out = "";
-  for (const step of steps) {
-    const [from, to] = step;
+  for (const [from, to] of drawn) {
     const both = steps.has(to + from);
-    if (both && from > to) continue; // already drawn as a double-headed arrow
 
     const x1 = (from % 3) * CELL + SIZE / 2, y1 = Math.floor(from / 3) * CELL + SIZE / 2;
     const x2 = (to % 3) * CELL + SIZE / 2, y2 = Math.floor(to / 3) * CELL + SIZE / 2;
@@ -59,7 +63,7 @@ function drawArrows(steps) {
     const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
 
     // Drawn along the x axis, then moved into place.
-    const start = ARROW_INSET, end = length - ARROW_INSET;
+    const start = inset(from), end = length - inset(to);
     const half = ARROW_HEAD / 2;
     const lineStart = both ? start + ARROW_HEAD : start;
     let d = `M${end} 0l${-ARROW_HEAD} ${-half}v${ARROW_HEAD}z`;
