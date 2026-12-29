@@ -7,6 +7,11 @@ const SPAN = 5 * CELL;
 // The 3x3 grid is 3 * CELL - GAP wide; center the canvas on it.
 const ORIGIN = (3 * CELL - GAP - SPAN) / 2;
 
+const ARROW_WIDTH = 4;
+const ARROW_HEAD = 12;
+// Distance between an arrow's end and the center of its sticker.
+const ARROW_INSET = 6;
+
 const COLORS = [
   "#333", "#FFFFFF", "#FFD500", "#0045AD",
   "#009B48", "#B90000", "#FF5900", "#000000"
@@ -25,6 +30,44 @@ function sticker(code, radius = 0, x, y, width, height) {
   if (code === "x") return "";
   const fill = COLORS[code] ?? COLORS[0];
   return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" ry="${radius}" fill="${fill}" stroke="${STROKE}" stroke-width="2"/>`;
+}
+
+// "2-8" is one arrow, "1-3-5-1" a cycle, "2-8-2" a double-headed swap.
+// Commas separate paths. Numbers are top sticker indexes; invalid steps are ignored.
+function parseArrows(value) {
+  const steps = new Set();
+  for (const path of (value ?? "").split(",")) {
+    const stops = path.split("-");
+    for (let i = 1; i < stops.length; i++) {
+      const from = stops[i - 1], to = stops[i];
+      if (/^[0-8]$/.test(from) && /^[0-8]$/.test(to) && from !== to) steps.add(from + to);
+    }
+  }
+  return steps;
+}
+
+function drawArrows(steps) {
+  let out = "";
+  for (const step of steps) {
+    const [from, to] = step;
+    const both = steps.has(to + from);
+    if (both && from > to) continue; // already drawn as a double-headed arrow
+
+    const x1 = (from % 3) * CELL + SIZE / 2, y1 = Math.floor(from / 3) * CELL + SIZE / 2;
+    const x2 = (to % 3) * CELL + SIZE / 2, y2 = Math.floor(to / 3) * CELL + SIZE / 2;
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+
+    // Drawn along the x axis, then moved into place.
+    const start = ARROW_INSET, end = length - ARROW_INSET;
+    const half = ARROW_HEAD / 2;
+    const lineStart = both ? start + ARROW_HEAD : start;
+    let d = `M${end} 0l${-ARROW_HEAD} ${-half}v${ARROW_HEAD}z`;
+    if (both) d += `M${start} 0l${ARROW_HEAD} ${-half}v${ARROW_HEAD}z`;
+    d += `M${lineStart} ${-ARROW_WIDTH / 2}H${end - ARROW_HEAD}v${ARROW_WIDTH}H${lineStart}z`;
+    out += `<path d="${d}" transform="translate(${x1} ${y1}) rotate(${angle})" fill="${STROKE}"/>`;
+  }
+  return out;
 }
 
 export default {
@@ -63,7 +106,9 @@ export default {
       rects += sticker(side[9 + i], sr[9 + i], near, forward, SIDE_THICK, SIZE);
     }
 
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="${ORIGIN} ${ORIGIN} ${SPAN} ${SPAN}">${rects}</svg>`;
+    const arrows = drawArrows(parseArrows(url.searchParams.get("arrows")));
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="${ORIGIN} ${ORIGIN} ${SPAN} ${SPAN}">${rects}${arrows}</svg>`;
 
     return new Response(svg, {
       headers: {
