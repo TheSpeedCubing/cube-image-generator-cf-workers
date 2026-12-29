@@ -34,6 +34,12 @@ function sticker(code, radius = 0, x, y, width, height) {
   return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" ry="${radius}" fill="${fill}" stroke="${STROKE}" stroke-width="2"/>`;
 }
 
+// Colors the space around a sticker. Drawn under all stickers, so neighbors fill the gap between them.
+function gapBacking(code, x, y, width, height) {
+  if (code === "x") return "";
+  return `<rect x="${x - GAP}" y="${y - GAP}" width="${width + 2 * GAP}" height="${height + 2 * GAP}"/>`;
+}
+
 // "2-8" is one arrow, "1-3-5-1" a cycle, "2-8-2" a double-headed swap.
 // Commas separate paths. Numbers are top sticker indexes; invalid steps are ignored.
 function parseArrows(value) {
@@ -301,10 +307,14 @@ export default {
     const tr = parseRadii(url.searchParams.get("toprad"));
     const sr = parseRadii(url.searchParams.get("siderad"));
 
-    let rects = "";
+    let rects = "", backing = "";
+    const add = (code, radius, ...box) => {
+      rects += sticker(code, radius, ...box);
+      backing += gapBacking(code, ...box);
+    };
 
     for (let i = 0; i < 9; i++) {
-      rects += sticker(top[i], tr[i], (i % 3) * CELL, Math.floor(i / 3) * CELL, SIZE, SIZE);
+      add(top[i], tr[i], (i % 3) * CELL, Math.floor(i / 3) * CELL, SIZE, SIZE);
     }
 
     // side / siderad run counterclockwise from the bottom-left:
@@ -315,15 +325,19 @@ export default {
     for (let i = 0; i < 3; i++) {
       const forward = i * CELL;
       const backward = (2 - i) * CELL;
-      rects += sticker(side[i], sr[i], forward, far, SIZE, SIDE_THICK);
-      rects += sticker(side[3 + i], sr[3 + i], far, backward, SIDE_THICK, SIZE);
-      rects += sticker(side[6 + i], sr[6 + i], backward, near, SIZE, SIDE_THICK);
-      rects += sticker(side[9 + i], sr[9 + i], near, forward, SIDE_THICK, SIZE);
+      add(side[i], sr[i], forward, far, SIZE, SIDE_THICK);
+      add(side[3 + i], sr[3 + i], far, backward, SIDE_THICK, SIZE);
+      add(side[6 + i], sr[6 + i], backward, near, SIZE, SIDE_THICK);
+      add(side[9 + i], sr[9 + i], near, forward, SIDE_THICK, SIZE);
     }
+
+    // One color code, black by default. "x" leaves the gaps transparent.
+    const gap = url.searchParams.get("gap");
+    const gaps = gap === "x" ? "" : `<g fill="${/^[0-7]$/.test(gap) ? COLORS[gap] : COLORS[7]}">${backing}</g>`;
 
     const arrows = drawArrows(parseArrows(url.searchParams.get("arrows")));
 
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="${ORIGIN} ${ORIGIN} ${SPAN} ${SPAN}">${rects}${arrows}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="${ORIGIN} ${ORIGIN} ${SPAN} ${SPAN}">${gaps}${rects}${arrows}</svg>`;
 
     return svgResponse(svg);
   }
