@@ -216,14 +216,14 @@ const FTO_COLORS = [...COLORS, "#8E44C9", "#9A9A9A"];
 // Corners of each face in the net, in face lengths: the tip (pointing left or right), then the upper and lower end of the side opposite it.
 // vertices names the same three corners on the puzzle: 0 front, 1 upper left, 2 upper right, 3 lower right, 4 lower left, 5 back.
 const FTO_FACES = {
-  u: { solved: 1, vertices: [0, 1, 2], corners: [[0, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
-  l: { solved: 8, vertices: [1, 4, 0], corners: [[FTO_HEIGHT, -0.5], [0, -1], [0, 0]] },
-  r: { solved: 5, vertices: [2, 0, 3], corners: [[FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
-  b: { solved: 3, vertices: [5, 1, 2], corners: [[2 * FTO_HEIGHT, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
-  f: { solved: 4, vertices: [4, 0, 3], corners: [[-FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
-  bl: { solved: 6, vertices: [4, 5, 1], corners: [[0, -1], [FTO_HEIGHT, -1.5], [FTO_HEIGHT, -0.5]] },
-  br: { solved: 9, vertices: [3, 2, 5], corners: [[0, 1], [FTO_HEIGHT, 0.5], [FTO_HEIGHT, 1.5]] },
-  d: { solved: 2, vertices: [5, 3, 4], corners: [[FTO_HEIGHT, 1.5], [0, 1], [0, 2]] }
+  u: { solved: 1, vertices: [1, 2, 0], corners: [[0, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
+  l: { solved: 8, vertices: [0, 1, 4], corners: [[FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
+  r: { solved: 5, vertices: [3, 2, 0], corners: [[2 * FTO_HEIGHT, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
+  b: { solved: 3, vertices: [2, 5, 1], corners: [[FTO_HEIGHT, -0.5], [0, -1], [0, 0]] },
+  f: { solved: 4, vertices: [4, 0, 3], corners: [[0, 1], [FTO_HEIGHT, 0.5], [FTO_HEIGHT, 1.5]] },
+  bl: { solved: 6, vertices: [5, 1, 4], corners: [[-FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
+  br: { solved: 9, vertices: [5, 3, 2], corners: [[0, -1], [FTO_HEIGHT, -1.5], [FTO_HEIGHT, -0.5]] },
+  d: { solved: 2, vertices: [3, 4, 5], corners: [[FTO_HEIGHT, 1.5], [0, 1], [0, 2]] }
 };
 
 // Where the vertices are in a 1000 x 1000 square, seen from the front and from the back.
