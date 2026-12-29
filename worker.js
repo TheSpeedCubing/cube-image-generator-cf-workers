@@ -200,6 +200,74 @@ function draw3D(params) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="0 0 1000 1000"><g fill="${STROKE}" stroke="${STROKE}" stroke-width="16" stroke-linejoin="round">${body}</g>${stickers}${move ? drawMoveArrow(move) : ""}</svg>`;
 }
 
+// FTO net: seven faces laid flat around U, which points left. D is not drawn.
+const FTO_SIZE = 315;
+const FTO_HEIGHT = Math.sqrt(3) / 2;
+const FTO_LINE = 5;
+const FTO_BORDER = 11;
+const FTO_COLORS = [...COLORS, "#8E44C9", "#9A9A9A"];
+// Corners of each face in face lengths: the tip (pointing left or right), then the upper and lower end of the side opposite it.
+const FTO_FACES = {
+  u: { solved: 1, corners: [[0, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
+  l: { solved: 8, corners: [[FTO_HEIGHT, -0.5], [0, -1], [0, 0]] },
+  r: { solved: 4, corners: [[FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
+  b: { solved: 3, corners: [[2 * FTO_HEIGHT, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
+  f: { solved: 5, corners: [[-FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
+  bl: { solved: 6, corners: [[0, -1], [FTO_HEIGHT, -1.5], [FTO_HEIGHT, -0.5]] },
+  br: { solved: 9, corners: [[0, 1], [FTO_HEIGHT, 0.5], [FTO_HEIGHT, 1.5]] }
+};
+
+// Sticker 0 is at the tip, then 1-3 and 4-8, each from top to bottom.
+// Returns grid points [row, position], where row 0 is the tip and row 3 the opposite side.
+function ftoSticker(i) {
+  const row = Math.floor(Math.sqrt(i));
+  const k = i - row * row, m = k >> 1;
+  return k % 2 === 0
+    ? [[row, m], [row + 1, m], [row + 1, m + 1]]
+    : [[row, m], [row, m + 1], [row + 1, m + 1]];
+}
+
+function drawFTO(params) {
+  // Without any colors, show a solved puzzle.
+  const auto = !Object.keys(FTO_FACES).some(name => params.has(name));
+  const labels = params.get("labels");
+  let stickers = "", borders = "", texts = "";
+
+  const addText = (points, text, size) => {
+    const [x, y] = [0, 1].map(axis => points.reduce((sum, point) => sum + point[axis], 0) / points.length);
+    texts += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${size * 0.8}" fill="#fff" stroke="${STROKE}" stroke-width="2"/>`
+      + `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" dy="0.35em" font-size="${size}">${text}</text>`;
+  };
+
+  for (const [name, { solved, corners }] of Object.entries(FTO_FACES)) {
+    const codes = auto ? String(solved).repeat(9) : params.get(name) ?? "";
+    // The net is centered on x = FTO_HEIGHT / 2, y = 0.
+    const [tip, upper, lower] = corners.map(([x, y]) => [500 + (x - FTO_HEIGHT / 2) * FTO_SIZE, 500 + y * FTO_SIZE]);
+    const place = ([row, m]) => [0, 1].map(axis => tip[axis] + ((upper[axis] - tip[axis]) * (row - m) + (lower[axis] - tip[axis]) * m) / 3);
+
+    for (let i = 0; i < 9; i++) {
+      if (codes[i] === "x") continue;
+      const grid = ftoSticker(i);
+      const points = grid.map(place);
+      stickers += `<polygon points="${toPoints(points)}" fill="${FTO_COLORS[codes[i]] ?? FTO_COLORS[0]}"/>`;
+      // Thicker lines where the sticker touches the edge of its face.
+      for (let n = 0; n < 3; n++) {
+        const ends = [grid[n], grid[(n + 1) % 3]];
+        if ([([, m]) => m === 0, ([row, m]) => m === row, ([row]) => row === 3].some(onEdge => ends.every(onEdge))) {
+          borders += `<polyline points="${toPoints(ends.map(place))}"/>`;
+        }
+      }
+      if (labels === "index") addText(points, i, 24);
+    }
+    if (labels === "face") addText([tip, upper, lower], name.toUpperCase(), 34);
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="0 0 1000 1000">`
+    + `<g stroke="${STROKE}" stroke-linejoin="round" stroke-linecap="round"><g stroke-width="${FTO_LINE}">${stickers}</g><g fill="none" stroke-width="${FTO_BORDER}">${borders}</g></g>`
+    + (texts && `<g font-family="sans-serif" font-weight="bold" text-anchor="middle">${texts}</g>`)
+    + `</svg>`;
+}
+
 function svgResponse(svg) {
   return new Response(svg, {
     headers: {
@@ -213,11 +281,15 @@ export default {
   fetch(req) {
     const url = new URL(req.url);
 
-    if (url.pathname !== "/") {
+    if (url.pathname !== "/" && url.pathname !== "/fto") {
       return new Response("Not Found", { status: 404 });
     }
     if (req.method !== "GET" && req.method !== "HEAD") {
       return new Response("Method Not Allowed", { status: 405, headers: { "Allow": "GET, HEAD" } });
+    }
+
+    if (url.pathname === "/fto") {
+      return svgResponse(drawFTO(url.searchParams));
     }
 
     if (["front", "right", "move"].some(name => url.searchParams.has(name))) {
