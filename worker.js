@@ -74,6 +74,57 @@ function drawArrows(steps) {
   return out;
 }
 
+// 3D view: the cube spans -1.5..1.5 on each axis (x right, y up, z front),
+// turned 45 degrees so front is on the left and right is on the right, seen from above.
+const TILT = 34 * Math.PI / 180;
+const CAMERA = 15;
+const SCALE = 182;
+const STICKER_INSET = 0.07;
+
+function project([x, y, z]) {
+  const across = (x - z) * Math.SQRT1_2;
+  const depth = (x + z) * Math.SQRT1_2;
+  const up = y * Math.cos(TILT) - depth * Math.sin(TILT);
+  const toward = y * Math.sin(TILT) + depth * Math.cos(TILT);
+  const scale = SCALE * CAMERA / (CAMERA - toward);
+  return `${(500 + across * scale).toFixed(1)},${(500 - up * scale).toFixed(1)}`;
+}
+
+// Each face maps a column and row (0-3, from its top-left corner) to a point on the cube.
+const FACES = {
+  top: (c, r) => [c - 1.5, 1.5, r - 1.5],
+  front: (c, r) => [c - 1.5, 1.5 - r, 1.5],
+  right: (c, r) => [1.5, 1.5 - r, 1.5 - c]
+};
+
+function quad(face, c, r, size) {
+  return [[c, r], [c + size, r], [c + size, r + size], [c, r + size]].map(p => project(face(...p))).join(" ");
+}
+
+function draw3D(params) {
+  let body = "", stickers = "";
+  for (const [name, face] of Object.entries(FACES)) {
+    const codes = params.get(name) ?? "";
+    body += `<polygon points="${quad(face, 0, 0, 3)}"/>`;
+    for (let i = 0; i < 9; i++) {
+      if (codes[i] === "x") continue;
+      const fill = COLORS[codes[i]] ?? COLORS[0];
+      const points = quad(face, i % 3 + STICKER_INSET, Math.floor(i / 3) + STICKER_INSET, 1 - 2 * STICKER_INSET);
+      stickers += `<polygon points="${points}" fill="${fill}"/>`;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="0 0 1000 1000"><g fill="${STROKE}" stroke="${STROKE}" stroke-width="16" stroke-linejoin="round">${body}</g>${stickers}</svg>`;
+}
+
+function svgResponse(svg) {
+  return new Response(svg, {
+    headers: {
+      "Content-Type": "image/svg+xml",
+      "Cache-Control": "public, max-age=86400"
+    }
+  });
+}
+
 export default {
   fetch(req) {
     const url = new URL(req.url);
@@ -83,6 +134,10 @@ export default {
     }
     if (req.method !== "GET" && req.method !== "HEAD") {
       return new Response("Method Not Allowed", { status: 405, headers: { "Allow": "GET, HEAD" } });
+    }
+
+    if (url.searchParams.has("front") || url.searchParams.has("right")) {
+      return svgResponse(draw3D(url.searchParams));
     }
 
     const top = url.searchParams.get("top") ?? "";
@@ -114,11 +169,6 @@ export default {
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="${ORIGIN} ${ORIGIN} ${SPAN} ${SPAN}">${rects}${arrows}</svg>`;
 
-    return new Response(svg, {
-      headers: {
-        "Content-Type": "image/svg+xml",
-        "Cache-Control": "public, max-age=86400"
-      }
-    });
+    return svgResponse(svg);
   }
 };
