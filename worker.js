@@ -206,23 +206,32 @@ function draw3D(params) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="0 0 1000 1000"><g fill="${STROKE}" stroke="${STROKE}" stroke-width="16" stroke-linejoin="round">${body}</g>${stickers}${move ? drawMoveArrow(move) : ""}</svg>`;
 }
 
-// FTO net: all eight faces laid flat around U, which points left.
+// FTO, either as a net with all eight faces laid flat around U, which points left,
+// or as squares of the four faces around the front or back corner.
 const FTO_SIZE = 270;
 const FTO_HEIGHT = Math.sqrt(3) / 2;
 const FTO_LINE = 5;
 const FTO_BORDER = 11;
 const FTO_COLORS = [...COLORS, "#8E44C9", "#9A9A9A"];
-// Corners of each face in face lengths: the tip (pointing left or right), then the upper and lower end of the side opposite it.
+// Corners of each face in the net, in face lengths: the tip (pointing left or right), then the upper and lower end of the side opposite it.
+// vertices names the same three corners on the puzzle: 0 front, 1 upper left, 2 upper right, 3 lower right, 4 lower left, 5 back.
 const FTO_FACES = {
-  u: { solved: 1, corners: [[0, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
-  l: { solved: 8, corners: [[FTO_HEIGHT, -0.5], [0, -1], [0, 0]] },
-  r: { solved: 5, corners: [[FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
-  b: { solved: 3, corners: [[2 * FTO_HEIGHT, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
-  f: { solved: 4, corners: [[-FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
-  bl: { solved: 6, corners: [[0, -1], [FTO_HEIGHT, -1.5], [FTO_HEIGHT, -0.5]] },
-  br: { solved: 9, corners: [[0, 1], [FTO_HEIGHT, 0.5], [FTO_HEIGHT, 1.5]] },
-  d: { solved: 2, corners: [[FTO_HEIGHT, 1.5], [0, 1], [0, 2]] }
+  u: { solved: 1, vertices: [0, 1, 2], corners: [[0, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
+  l: { solved: 8, vertices: [1, 4, 0], corners: [[FTO_HEIGHT, -0.5], [0, -1], [0, 0]] },
+  r: { solved: 5, vertices: [2, 0, 3], corners: [[FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
+  b: { solved: 3, vertices: [5, 1, 2], corners: [[2 * FTO_HEIGHT, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
+  f: { solved: 4, vertices: [4, 0, 3], corners: [[-FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
+  bl: { solved: 6, vertices: [4, 5, 1], corners: [[0, -1], [FTO_HEIGHT, -1.5], [FTO_HEIGHT, -0.5]] },
+  br: { solved: 9, vertices: [3, 2, 5], corners: [[0, 1], [FTO_HEIGHT, 0.5], [FTO_HEIGHT, 1.5]] },
+  d: { solved: 2, vertices: [5, 3, 4], corners: [[FTO_HEIGHT, 1.5], [0, 1], [0, 2]] }
 };
+
+// Where the vertices are in a 1000 x 1000 square, seen from the front and from the back.
+const FTO_SQUARES = {
+  front: { 0: [500, 500], 1: [40, 40], 2: [960, 40], 3: [960, 960], 4: [40, 960] },
+  back: { 5: [500, 500], 2: [40, 40], 1: [960, 40], 4: [960, 960], 3: [40, 960] }
+};
+const FTO_VIEWS = { front: ["front"], back: ["back"], both: ["front", "back"] };
 
 // Sticker 0 is at the tip, then 1-3 and 4-8, each from top to bottom.
 // Returns grid points [row, position], where row 0 is the tip and row 3 the opposite side.
@@ -238,7 +247,22 @@ function drawFTO(params) {
   // Without any colors, show a solved puzzle.
   const auto = !Object.keys(FTO_FACES).some(name => params.has(name));
   const labels = params.get("labels");
+  const squares = Object.hasOwn(FTO_VIEWS, params.get("view")) ? FTO_VIEWS[params.get("view")] : null;
+  const width = squares ? 1000 * squares.length : 1000;
   let stickers = "", borders = "", texts = "";
+
+  // The corners of a face in the image, or null if the view does not show it.
+  const locate = ({ corners, vertices }) => {
+    if (!squares) {
+      // The net is centered on x = FTO_HEIGHT / 2, y = 0.25.
+      return corners.map(([x, y]) => [500 + (x - FTO_HEIGHT / 2) * FTO_SIZE, 500 + (y - 0.25) * FTO_SIZE]);
+    }
+    const index = squares.findIndex(name => vertices.every(vertex => vertex in FTO_SQUARES[name]));
+    return index < 0 ? null : vertices.map(vertex => {
+      const [x, y] = FTO_SQUARES[squares[index]][vertex];
+      return [x + 1000 * index, y];
+    });
+  };
 
   const addText = (points, text, size) => {
     const [x, y] = [0, 1].map(axis => points.reduce((sum, point) => sum + point[axis], 0) / points.length);
@@ -246,10 +270,11 @@ function drawFTO(params) {
       + `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" dy="0.35em" font-size="${size}">${text}</text>`;
   };
 
-  for (const [name, { solved, corners }] of Object.entries(FTO_FACES)) {
-    const codes = auto ? String(solved).repeat(9) : params.get(name) ?? "";
-    // The net is centered on x = FTO_HEIGHT / 2, y = 0.25.
-    const [tip, upper, lower] = corners.map(([x, y]) => [500 + (x - FTO_HEIGHT / 2) * FTO_SIZE, 500 + (y - 0.25) * FTO_SIZE]);
+  for (const [name, face] of Object.entries(FTO_FACES)) {
+    const located = locate(face);
+    if (!located) continue;
+    const [tip, upper, lower] = located;
+    const codes = auto ? String(face.solved).repeat(9) : params.get(name) ?? "";
     const place = ([row, m]) => [0, 1].map(axis => tip[axis] + ((upper[axis] - tip[axis]) * (row - m) + (lower[axis] - tip[axis]) * m) / 3);
 
     for (let i = 0; i < 9; i++) {
@@ -264,12 +289,12 @@ function drawFTO(params) {
           borders += `<polyline points="${toPoints(ends.map(place))}"/>`;
         }
       }
-      if (labels === "index") addText(points, i, 24);
+      if (labels === "index") addText(points, i, squares ? 40 : 24);
     }
-    if (labels === "face") addText([tip, upper, lower], name.toUpperCase(), 34);
+    if (labels === "face") addText([tip, upper, lower], name.toUpperCase(), squares ? 54 : 34);
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="0 0 1000 1000">`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}px" height="1000px" viewBox="0 0 ${width} 1000">`
     + `<g stroke="${STROKE}" stroke-linejoin="round" stroke-linecap="round"><g stroke-width="${FTO_LINE}">${stickers}</g><g fill="none" stroke-width="${FTO_BORDER}">${borders}</g></g>`
     + (texts && `<g font-family="sans-serif" font-weight="bold" text-anchor="middle">${texts}</g>`)
     + `</svg>`;
