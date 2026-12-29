@@ -206,7 +206,7 @@ function draw3D(params) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1000px" height="1000px" viewBox="0 0 1000 1000"><g fill="${STROKE}" stroke="${STROKE}" stroke-width="16" stroke-linejoin="round">${body}</g>${stickers}${move ? drawMoveArrow(move) : ""}</svg>`;
 }
 
-// FTO net: seven faces laid flat around U, which points left. D is not drawn.
+// FTO net: all eight faces laid flat around U, which points left.
 const FTO_SIZE = 315;
 const FTO_HEIGHT = Math.sqrt(3) / 2;
 const FTO_LINE = 5;
@@ -216,11 +216,12 @@ const FTO_COLORS = [...COLORS, "#8E44C9", "#9A9A9A"];
 const FTO_FACES = {
   u: { solved: 1, corners: [[0, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
   l: { solved: 8, corners: [[FTO_HEIGHT, -0.5], [0, -1], [0, 0]] },
-  r: { solved: 4, corners: [[FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
+  r: { solved: 5, corners: [[FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
   b: { solved: 3, corners: [[2 * FTO_HEIGHT, 0], [FTO_HEIGHT, -0.5], [FTO_HEIGHT, 0.5]] },
-  f: { solved: 5, corners: [[-FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
+  f: { solved: 4, corners: [[-FTO_HEIGHT, 0.5], [0, 0], [0, 1]] },
   bl: { solved: 6, corners: [[0, -1], [FTO_HEIGHT, -1.5], [FTO_HEIGHT, -0.5]] },
-  br: { solved: 9, corners: [[0, 1], [FTO_HEIGHT, 0.5], [FTO_HEIGHT, 1.5]] }
+  br: { solved: 9, corners: [[0, 1], [FTO_HEIGHT, 0.5], [FTO_HEIGHT, 1.5]] },
+  d: { solved: 2, corners: [[0, 1], [-FTO_HEIGHT, 0.5], [-FTO_HEIGHT, 1.5]] }
 };
 
 // Sticker 0 is at the tip, then 1-3 and 4-8, each from top to bottom.
